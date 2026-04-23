@@ -2,8 +2,11 @@ import axios from 'axios';
 import * as fs from 'fs';
 import * as path from 'path';
 import FormData from 'form-data';
+import dotenv from 'dotenv';
 
-const API_URL = 'http://localhost:3009/api/transcribe';
+dotenv.config();
+const PORT = process.env.PORT || '3009';
+const API_URL = `http://localhost:${PORT}/api/transcribe`;
 const AUDIO_FILES = [
   path.resolve('../MH.mp4'),
   path.resolve('../MMD.mp4'),

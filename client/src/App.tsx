@@ -12,7 +12,7 @@ interface TranscriptionLine {
   text: string
 }
 
-const CHUNK_MS = 3000
+const CHUNK_MS = Number(import.meta.env.VITE_CHUNK_MS) || 3000
 
 export default function App() {
   const [recording, setRecording] = useState(false)
