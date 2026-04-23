@@ -13,6 +13,15 @@ const AUDIO_FILES = [
   path.resolve('../MMF.mp4')
 ];
 
+const MIME_TYPES: Record<string, string> = {
+  '.mp4': 'video/mp4',
+  '.wav': 'audio/wav',
+  '.webm': 'audio/webm',
+  '.mp3': 'audio/mpeg',
+  '.ogg': 'audio/ogg',
+  '.m4a': 'audio/mp4'
+};
+
 const CHUNK_DURATION_SECONDS = 3;
 
 async function transcribeFile(filePath: string): Promise<void> {
@@ -23,10 +32,13 @@ async function transcribeFile(filePath: string): Promise<void> {
 
   console.log(`File size: ${stat.size} bytes`);
 
+  const ext = path.extname(filePath).toLowerCase();
+  const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+
   const formData = new FormData();
   formData.append('audio', fileBuffer, {
     filename: path.basename(filePath),
-    contentType: 'video/mp4'
+    contentType
   });
 
   console.log('Sending transcription request...');
