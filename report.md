@@ -111,7 +111,30 @@ Abrir `http://localhost:5173`.
 
 ## Variables de entorno
 
-| Variable            | Descripción                  |
-|---------------------|------------------------------|
-| `ELEVENLABS_API_KEY`| API key ElevenLabs           |
-| `PORT`              | Puerto service (default 3009)|
+| Variable             | Descripción                                    |
+|----------------------|------------------------------------------------|
+| `ELEVENLABS_API_KEY` | API key ElevenLabs                             |
+| `PORT`               | Puerto service (default 3009)                  |
+| `VITE_SERVICE_PORT`  | Puerto al que apunta proxy Vite (default 3009) |
+| `VITE_CHUNK_MS`      | Intervalo de chunks en ms (default 10000)      |
+
+## Formatos de audio soportados
+
+El backend **no valida ni convierte** el formato — pasa el buffer y mimetype directamente a ElevenLabs. ElevenLabs soporta:
+
+| Formato | MIME type      |
+|---------|----------------|
+| WebM    | `audio/webm`   |
+| WAV     | `audio/wav`    |
+| MP3     | `audio/mpeg`   |
+| MP4     | `video/mp4`    |
+| OGG     | `audio/ogg`    |
+| M4A     | `audio/mp4`    |
+
+### Frontend (browser)
+
+`MediaRecorder` solo genera `audio/webm;codecs=opus` o `audio/webm` nativamente. No produce WAV. Si se necesita WAV desde browser, requiere librería externa de encoding.
+
+### Archivos externos (test o integración)
+
+Cualquier formato de la tabla funciona. El test (`test-transcription.ts`) detecta el mimetype automáticamente por extensión del archivo — agregar un `.wav` al array `AUDIO_FILES` funciona sin cambios adicionales.
