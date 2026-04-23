@@ -16,6 +16,7 @@ const CHUNK_MS = Number(import.meta.env.VITE_CHUNK_MS) || 10000
 
 export default function App() {
   const [recording, setRecording] = useState(false)
+  const [transcribing, setTranscribing] = useState(false)
   const [lines, setLines] = useState<TranscriptionLine[]>([])
   const [error, setError] = useState<string | null>(null)
 
@@ -23,12 +24,11 @@ export default function App() {
   const recorderRef = useRef<MediaRecorder | null>(null)
   const allChunksRef = useRef<Blob[]>([])
   const mimeTypeRef = useRef<string>('audio/webm')
-  const sendingRef = useRef(false)
   const bottomRef = useRef<HTMLDivElement>(null)
 
-  async function sendAccumulated() {
-    if (sendingRef.current || allChunksRef.current.length === 0) return
-    sendingRef.current = true
+  async function sendFinal() {
+    if (allChunksRef.current.length === 0) return
+    setTranscribing(true)
 
     const blob = new Blob(allChunksRef.current, { type: mimeTypeRef.current })
     const form = new FormData()
@@ -36,9 +36,9 @@ export default function App() {
 
     try {
       const res = await fetch('/api/transcribe', { method: 'POST', body: form })
-      if (!res.ok) { sendingRef.current = false; return }
+      if (!res.ok) { setTranscribing(false); return }
       const data: { segments: Segment[] } = await res.json()
-      if (!data.segments?.length) { sendingRef.current = false; return }
+      if (!data.segments?.length) { setTranscribing(false); return }
 
       const newLines: TranscriptionLine[] = []
       for (const seg of data.segments) {
@@ -52,10 +52,10 @@ export default function App() {
       setLines(newLines)
       setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 50)
     } catch {
-      // keep recording
+      setError('Error al transcribir')
     }
 
-    sendingRef.current = false
+    setTranscribing(false)
   }
 
   async function toggleRecording() {
@@ -83,11 +83,10 @@ export default function App() {
       recorderRef.current = recorder
 
       recorder.ondataavailable = e => {
-        if (e.data.size > 0) {
-          allChunksRef.current.push(e.data)
-          sendAccumulated()
-        }
+        if (e.data.size > 0) allChunksRef.current.push(e.data)
       }
+
+      recorder.onstop = () => sendFinal()
 
       recorder.start(CHUNK_MS)
       setRecording(true)
@@ -103,11 +102,11 @@ export default function App() {
       <div className="flex gap-3">
         <button
           onClick={toggleRecording}
-          className={`px-6 py-2.5 rounded-lg font-medium transition-colors ${
-            recording
+          disabled={transcribing}
+          className={`px-6 py-2.5 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${recording
               ? 'bg-red-600 hover:bg-red-700 text-white'
               : 'bg-indigo-600 hover:bg-indigo-700 text-white'
-          }`}
+            }`}
         >
           {recording ? 'Detener grabación' : 'Iniciar transcripción'}
         </button>
@@ -124,6 +123,13 @@ export default function App() {
         <span className="flex items-center gap-2 text-sm text-red-400">
           <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
           Grabando…
+        </span>
+      )}
+
+      {transcribing && (
+        <span className="flex items-center gap-2 text-sm text-indigo-400">
+          <span className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse" />
+          Transcribiendo…
         </span>
       )}
 

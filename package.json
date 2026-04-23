@@ -1,0 +1,11 @@
+{
+  "name": "transcriptionv4",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently --names \"service,client\" --prefix-colors \"cyan,green\" \"npm run dev --prefix service\" \"npm run dev --prefix client\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.0.0"
+  }
+}
