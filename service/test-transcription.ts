@@ -2,13 +2,25 @@ import axios from 'axios';
 import * as fs from 'fs';
 import * as path from 'path';
 import FormData from 'form-data';
+import dotenv from 'dotenv';
 
-const API_URL = 'http://localhost:3009/api/transcribe';
+dotenv.config();
+const PORT = process.env.PORT || '3009';
+const API_URL = `http://localhost:${PORT}/api/transcribe`;
 const AUDIO_FILES = [
   path.resolve('../MH.mp4'),
   path.resolve('../MMD.mp4'),
   path.resolve('../MMF.mp4')
 ];
+
+const MIME_TYPES: Record<string, string> = {
+  '.mp4': 'video/mp4',
+  '.wav': 'audio/wav',
+  '.webm': 'audio/webm',
+  '.mp3': 'audio/mpeg',
+  '.ogg': 'audio/ogg',
+  '.m4a': 'audio/mp4'
+};
 
 const CHUNK_DURATION_SECONDS = 3;
 
@@ -20,10 +32,13 @@ async function transcribeFile(filePath: string): Promise<void> {
 
   console.log(`File size: ${stat.size} bytes`);
 
+  const ext = path.extname(filePath).toLowerCase();
+  const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+
   const formData = new FormData();
   formData.append('audio', fileBuffer, {
     filename: path.basename(filePath),
-    contentType: 'video/mp4'
+    contentType
   });
 
   console.log('Sending transcription request...');

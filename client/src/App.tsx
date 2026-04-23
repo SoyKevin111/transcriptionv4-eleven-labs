@@ -12,7 +12,7 @@ interface TranscriptionLine {
   text: string
 }
 
-const CHUNK_MS = 3000
+const CHUNK_MS = Number(import.meta.env.VITE_CHUNK_MS) || 10000
 
 export default function App() {
   const [recording, setRecording] = useState(false)
@@ -21,65 +21,45 @@ export default function App() {
 
   const streamRef = useRef<MediaStream | null>(null)
   const recorderRef = useRef<MediaRecorder | null>(null)
-  const activeRef = useRef(false)
+  const allChunksRef = useRef<Blob[]>([])
+  const mimeTypeRef = useRef<string>('audio/webm')
+  const sendingRef = useRef(false)
   const bottomRef = useRef<HTMLDivElement>(null)
 
-  async function sendBlob(blob: Blob) {
-    if (blob.size < 1000) return
+  async function sendAccumulated() {
+    if (sendingRef.current || allChunksRef.current.length === 0) return
+    sendingRef.current = true
+
+    const blob = new Blob(allChunksRef.current, { type: mimeTypeRef.current })
     const form = new FormData()
-    form.append('audio', blob, 'chunk.webm')
+    form.append('audio', blob, 'recording.webm')
+
     try {
       const res = await fetch('/api/transcribe', { method: 'POST', body: form })
-      if (!res.ok) return
+      if (!res.ok) { sendingRef.current = false; return }
       const data: { segments: Segment[] } = await res.json()
-      if (!data.segments?.length) return
-      setLines(prev => {
-        const next = [...prev]
-        for (const seg of data.segments) {
-          const last = next[next.length - 1]
-          if (last && last.speaker === seg.speaker) {
-            next[next.length - 1] = { ...last, text: last.text + ' ' + seg.text }
-          } else {
-            next.push({ speaker: seg.speaker, text: seg.text })
-          }
+      if (!data.segments?.length) { sendingRef.current = false; return }
+
+      const newLines: TranscriptionLine[] = []
+      for (const seg of data.segments) {
+        const last = newLines[newLines.length - 1]
+        if (last && last.speaker === seg.speaker) {
+          last.text += ' ' + seg.text
+        } else {
+          newLines.push({ speaker: seg.speaker, text: seg.text })
         }
-        return next
-      })
+      }
+      setLines(newLines)
       setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 50)
     } catch {
-      // silent — keep recording even if one chunk fails
-    }
-  }
-
-  function startChunk(stream: MediaStream) {
-    if (!activeRef.current) return
-    const chunks: Blob[] = []
-    const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-      ? 'audio/webm;codecs=opus'
-      : 'audio/webm'
-
-    const recorder = new MediaRecorder(stream, { mimeType })
-    recorderRef.current = recorder
-
-    recorder.ondataavailable = e => {
-      if (e.data.size > 0) chunks.push(e.data)
+      // keep recording
     }
 
-    recorder.onstop = () => {
-      const blob = new Blob(chunks, { type: mimeType })
-      sendBlob(blob)
-      if (activeRef.current) startChunk(stream)
-    }
-
-    recorder.start()
-    setTimeout(() => {
-      if (recorder.state === 'recording') recorder.stop()
-    }, CHUNK_MS)
+    sendingRef.current = false
   }
 
   async function toggleRecording() {
     if (recording) {
-      activeRef.current = false
       recorderRef.current?.stop()
       streamRef.current?.getTracks().forEach(t => t.stop())
       streamRef.current = null
@@ -88,12 +68,29 @@ export default function App() {
     }
 
     setError(null)
+    allChunksRef.current = []
+
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       streamRef.current = stream
-      activeRef.current = true
+
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+        ? 'audio/webm;codecs=opus'
+        : 'audio/webm'
+      mimeTypeRef.current = mimeType
+
+      const recorder = new MediaRecorder(stream, { mimeType })
+      recorderRef.current = recorder
+
+      recorder.ondataavailable = e => {
+        if (e.data.size > 0) {
+          allChunksRef.current.push(e.data)
+          sendAccumulated()
+        }
+      }
+
+      recorder.start(CHUNK_MS)
       setRecording(true)
-      startChunk(stream)
     } catch {
       setError('Micrófono no disponible')
     }
@@ -116,7 +113,7 @@ export default function App() {
         </button>
 
         <button
-          onClick={() => setLines([])}
+          onClick={() => { setLines([]); allChunksRef.current = [] }}
           className="px-6 py-2.5 rounded-lg font-medium bg-gray-700 hover:bg-gray-600 text-gray-100 transition-colors"
         >
           Clear
