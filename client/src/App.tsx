@@ -12,8 +12,6 @@ interface TranscriptionLine {
   text: string
 }
 
-const CHUNK_MS = Number(import.meta.env.VITE_CHUNK_MS) || 10000
-
 export default function App() {
   const [recording, setRecording] = useState(false)
   const [transcribing, setTranscribing] = useState(false)
@@ -22,15 +20,11 @@ export default function App() {
 
   const streamRef = useRef<MediaStream | null>(null)
   const recorderRef = useRef<MediaRecorder | null>(null)
-  const allChunksRef = useRef<Blob[]>([])
-  const mimeTypeRef = useRef<string>('audio/webm')
   const bottomRef = useRef<HTMLDivElement>(null)
 
-  async function sendFinal() {
-    if (allChunksRef.current.length === 0) return
+  async function sendFinal(blob: Blob) {
     setTranscribing(true)
 
-    const blob = new Blob(allChunksRef.current, { type: mimeTypeRef.current })
     const form = new FormData()
     form.append('audio', blob, 'recording.webm')
 
@@ -68,7 +62,6 @@ export default function App() {
     }
 
     setError(null)
-    allChunksRef.current = []
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
@@ -77,18 +70,15 @@ export default function App() {
       const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
         ? 'audio/webm;codecs=opus'
         : 'audio/webm'
-      mimeTypeRef.current = mimeType
 
       const recorder = new MediaRecorder(stream, { mimeType })
       recorderRef.current = recorder
 
       recorder.ondataavailable = e => {
-        if (e.data.size > 0) allChunksRef.current.push(e.data)
+        if (e.data.size > 0) sendFinal(e.data)
       }
 
-      recorder.onstop = () => sendFinal()
-
-      recorder.start(CHUNK_MS)
+      recorder.start()
       setRecording(true)
     } catch {
       setError('Micrófono no disponible')
@@ -112,7 +102,7 @@ export default function App() {
         </button>
 
         <button
-          onClick={() => { setLines([]); allChunksRef.current = [] }}
+          onClick={() => setLines([])}
           className="px-6 py-2.5 rounded-lg font-medium bg-gray-700 hover:bg-gray-600 text-gray-100 transition-colors"
         >
           Clear

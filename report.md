@@ -20,14 +20,14 @@ transcriptionv4/
 ## Flujo del sistema
 
 ```
-Micrófono → MediaRecorder (browser)
-         → chunk WebM cada 3s
+Micrófono → MediaRecorder (browser, grabación continua)
+         → stop() del usuario → Blob WebM único en ondataavailable
          → POST /api/transcribe (Vite proxy → service:3009)
          → Express + Multer (campo: audio)
          → ElevenLabs POST /v1/speech-to-text
          → words[] agrupados por speaker_id consecutivo
          → { segments: [{speaker, text, start, end}], language }
-         → renderizado live en UI
+         → renderizado en UI
 ```
 
 ## Service — `service/`
@@ -74,10 +74,10 @@ npm test       # envía 3 mp4 al endpoint local
 ### Lógica de grabación (App.tsx)
 
 - `getUserMedia({ audio: true })` al iniciar
-- `MediaRecorder` con `audio/webm;codecs=opus`
-- Cada 3s: stop recorder → `onstop` dispara → blob completo → `POST /api/transcribe`
-- Nuevo recorder arranca inmediatamente (cadena continua)
-- Segmentos llegan → se acumulan en pantalla por speaker
+- `MediaRecorder` con `audio/webm;codecs=opus`, `recorder.start()` sin intervalo
+- Usuario pulsa "Detener" → `recorder.stop()` → `ondataavailable` dispara con Blob único completo → `POST /api/transcribe`
+- Sin acumulación de chunks — un solo Blob por grabación
+- Segmentos renderizados en pantalla por speaker
 - Speakers consecutivos iguales se concatenan (sin duplicar labels)
 - Botón "Clear" limpia estado
 - Stop: para recorder, libera stream de micrófono
@@ -116,7 +116,6 @@ Abrir `http://localhost:5173`.
 | `ELEVENLABS_API_KEY` | API key ElevenLabs                             |
 | `PORT`               | Puerto service (default 3009)                  |
 | `VITE_SERVICE_PORT`  | Puerto al que apunta proxy Vite (default 3009) |
-| `VITE_CHUNK_MS`      | Intervalo de chunks en ms (default 10000)      |
 
 ## Formatos de audio soportados
 
